@@ -1,6 +1,8 @@
 # PulseETL — Data Quality & Transformation Platform
 
-**Portfolio scope:** Live bounded data-quality workspace; Kafka, warehouse and orchestration components are not deployed in the public demo.
+A Python data quality pipeline for e-commerce events, with normalization, schema validation, deduplication and anomaly detection. The public workspace lets users process isolated JSON batches through the actual transform stages.
+
+**Current status:** Live bounded data-quality workspace; Kafka, warehouse and orchestration components are not deployed in the public demo.
 
 [Deployment and verification map](https://github.com/HasnainChavhan/HasnainChavhan.github.io/blob/main/docs/DEPLOYMENT_STATUS.md)
 Real-Time E-commerce ETL Data Pipeline
