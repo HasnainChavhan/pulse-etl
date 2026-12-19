@@ -3,3 +3,5 @@ pandas==2.2.3
 Faker==19.3.1
 pydantic-settings==2.7.1
 pytest==8.3.5
+-r requirements-demo.txt
+httpx==0.27.2
