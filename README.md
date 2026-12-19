@@ -1,4 +1,8 @@
-# pulse-etl
+# PulseETL — Data Quality & Transformation Platform
+
+**Portfolio scope:** Live bounded data-quality workspace; Kafka, warehouse and orchestration components are not deployed in the public demo.
+
+[Deployment and verification map](https://github.com/HasnainChavhan/HasnainChavhan.github.io/blob/main/docs/DEPLOYMENT_STATUS.md)
 Real-Time E-commerce ETL Data Pipeline
 
 ![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)
