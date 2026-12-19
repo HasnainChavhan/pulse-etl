@@ -7,6 +7,8 @@ Data quality checks at every stage:
   - Automated anomaly alerting — zero silent data corruption
 """
 import logging
+import math
+from datetime import datetime, timezone
 import statistics
 from dataclasses import dataclass, field
 from enum import Enum
@@ -47,8 +49,8 @@ REQUIRED_FIELDS = {
 }
 
 VALID_EVENT_TYPES = {
-    "click", "pageview", "purchase", "login", "logout",
-    "signup", "error", "api_call", "search", "download",
+    "CLICK", "PAGEVIEW", "PURCHASE", "LOGIN", "LOGOUT",
+    "SIGNUP", "ERROR", "API_CALL", "SEARCH", "DOWNLOAD",
 }
 
 VALID_CURRENCIES = {"USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "SGD"}
@@ -73,22 +75,35 @@ class SchemaValidator:
         required = REQUIRED_FIELDS.get(record_type, REQUIRED_FIELDS["event"])
 
         for field_name in required:
-            if field_name not in record or record[field_name] is None:
+            if field_name not in record or record[field_name] is None or (
+                isinstance(record[field_name], str) and not record[field_name].strip()
+            ):
                 errors.append(f"Missing required field: '{field_name}'")
 
         # Type checks
         if "amount" in record and record["amount"] is not None:
             try:
-                float(record["amount"])
+                if isinstance(record["amount"], bool) or not math.isfinite(float(record["amount"])):
+                    raise ValueError("non-finite or boolean amount")
             except (TypeError, ValueError):
                 errors.append(f"Field 'amount' must be numeric, got: {type(record['amount']).__name__}")
 
         if "timestamp" in record and record["timestamp"] is not None:
-            if not isinstance(record["timestamp"], (int, float, str)):
-                errors.append("Field 'timestamp' must be int/float (epoch) or ISO string")
+            try:
+                ts = record["timestamp"]
+                if isinstance(ts, bool):
+                    raise ValueError("boolean timestamp")
+                if isinstance(ts, (int, float)):
+                    datetime.fromtimestamp(ts / 1000 if abs(ts) >= 1e12 else ts, tz=timezone.utc)
+                elif isinstance(ts, str):
+                    datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                else:
+                    raise ValueError("unsupported timestamp")
+            except (ValueError, TypeError, OSError, OverflowError):
+                errors.append("Field 'timestamp' must be a valid epoch or ISO timestamp")
 
         # Enum membership
-        if "event_type" in record and record.get("event_type") not in VALID_EVENT_TYPES:
+        if "event_type" in record and str(record.get("event_type")).upper() not in VALID_EVENT_TYPES:
             warnings.append(f"Unrecognised event_type: '{record.get('event_type')}'")
 
         if "currency" in record and record.get("currency") not in VALID_CURRENCIES:
@@ -191,29 +206,24 @@ class AnomalyDetector:
         self._batch_sizes: list[int] = []
 
     def check_amount(self, amount: float) -> Optional[str]:
-        """Flag if amount is outside N standard deviations of recent history."""
+        """Compare with prior observations; tolerate small absolute/relative changes."""
+        if not math.isfinite(amount):
+            return "ANOMALY: non-finite amount"
+        prior = self._amount_history.copy()
         self._amount_history.append(amount)
         if len(self._amount_history) > self.window_size:
             self._amount_history.pop(0)
-
-        if len(self._amount_history) < 10:
-            return None  # Not enough history yet
-
-        mean = statistics.mean(self._amount_history)
-        stdev = statistics.stdev(self._amount_history)
-
-        if stdev == 0:
+        if len(prior) < 10:
             return None
-
-        z_score = abs(amount - mean) / stdev
-        if z_score > self.std_threshold:
-            alert = (
-                f"ANOMALY: amount={amount:.2f} is {z_score:.1f} std deviations "
-                f"from mean={mean:.2f} (stdev={stdev:.2f})"
-            )
+        mean = statistics.mean(prior)
+        stdev = statistics.stdev(prior)
+        # A 10% relative threshold plus a minimum unit prevents false alerts on
+        # nearly constant data, while still flagging large changes at zero variance.
+        threshold = max(self.std_threshold * stdev, abs(mean) * 0.10, 1.0)
+        if abs(amount - mean) > threshold:
+            alert = f"ANOMALY: amount={amount:.2f} differs from prior mean={mean:.2f} beyond threshold={threshold:.2f}"
             logger.warning(alert)
             return alert
-
         return None
 
     def check_batch_size(self, batch_size: int) -> Optional[str]:

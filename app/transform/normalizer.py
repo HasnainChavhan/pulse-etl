@@ -4,6 +4,8 @@ Stage 1: Normalisation  — canonical field names, type coercion, timestamp pars
 Stage 2: Deduplication — fingerprint-based sliding window dedup
 """
 import hashlib
+import math
+import json
 import logging
 import time
 from datetime import datetime, timezone
@@ -63,7 +65,8 @@ class Normalizer:
         # Type coercions
         if "amount" in normalized and normalized["amount"] is not None:
             try:
-                normalized["amount"] = float(normalized["amount"])
+                amount = float(normalized["amount"])
+                normalized["amount"] = amount if math.isfinite(amount) else None
             except (TypeError, ValueError):
                 normalized["amount"] = None
 
@@ -90,17 +93,20 @@ class Normalizer:
         try:
             if isinstance(ts, (int, float)):
                 # Unix epoch (seconds or milliseconds)
-                if ts > 1e12:
+                if abs(ts) >= 1e12:
                     ts = ts / 1000  # Milliseconds
                 return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
             elif isinstance(ts, str):
                 # Try ISO parse
                 ts = ts.replace("Z", "+00:00")
-                return datetime.fromisoformat(ts).astimezone(timezone.utc).isoformat()
-        except (ValueError, TypeError, OSError) as e:
+                parsed = datetime.fromisoformat(ts)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return parsed.astimezone(timezone.utc).isoformat()
+        except (ValueError, TypeError, OSError, OverflowError) as e:
             logger.debug(f"Timestamp parse failed for {ts!r}: {e}")
 
-        return str(ts)  # Fallback: keep as-is
+        return None  # Invalid input must not become a valid timestamp
 
     def normalize_batch(self, records: list[dict]) -> list[dict]:
         """Normalize a batch of records."""
@@ -136,7 +142,7 @@ class Deduplicator:
             record.get("event_type", ""),
             record.get("timestamp", ""),
         )
-        content = "|".join(str(f) for f in key_fields)
+        content = json.dumps(key_fields, separators=(",", ":"), ensure_ascii=False, default=str)
         return hashlib.sha256(content.encode()).hexdigest()[:20]
 
     def _evict_expired(self):
