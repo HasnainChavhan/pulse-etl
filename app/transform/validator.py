@@ -206,29 +206,24 @@ class AnomalyDetector:
         self._batch_sizes: list[int] = []
 
     def check_amount(self, amount: float) -> Optional[str]:
-        """Flag if amount is outside N standard deviations of recent history."""
+        """Compare with prior observations; tolerate small absolute/relative changes."""
+        if not math.isfinite(amount):
+            return "ANOMALY: non-finite amount"
+        prior = self._amount_history.copy()
         self._amount_history.append(amount)
         if len(self._amount_history) > self.window_size:
             self._amount_history.pop(0)
-
-        if len(self._amount_history) < 10:
-            return None  # Not enough history yet
-
-        mean = statistics.mean(self._amount_history)
-        stdev = statistics.stdev(self._amount_history)
-
-        if stdev == 0:
+        if len(prior) < 10:
             return None
-
-        z_score = abs(amount - mean) / stdev
-        if z_score > self.std_threshold:
-            alert = (
-                f"ANOMALY: amount={amount:.2f} is {z_score:.1f} std deviations "
-                f"from mean={mean:.2f} (stdev={stdev:.2f})"
-            )
+        mean = statistics.mean(prior)
+        stdev = statistics.stdev(prior)
+        # A 10% relative threshold plus a minimum unit prevents false alerts on
+        # nearly constant data, while still flagging large changes at zero variance.
+        threshold = max(self.std_threshold * stdev, abs(mean) * 0.10, 1.0)
+        if abs(amount - mean) > threshold:
+            alert = f"ANOMALY: amount={amount:.2f} differs from prior mean={mean:.2f} beyond threshold={threshold:.2f}"
             logger.warning(alert)
             return alert
-
         return None
 
     def check_batch_size(self, batch_size: int) -> Optional[str]:

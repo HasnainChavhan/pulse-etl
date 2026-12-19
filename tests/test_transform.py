@@ -193,3 +193,11 @@ def test_fingerprint_unambiguous():
     b = {"event_id":"a", "user_id":"b|c"}
     assert d.deduplicate(a) is not None
     assert d.deduplicate(b) is not None
+
+
+def test_zero_variance_baseline():
+    detector = AnomalyDetector()
+    for _ in range(20):
+        detector.check_amount(100.0)
+    assert detector.check_amount(105.0) is None
+    assert detector.check_amount(1000.0) is not None
