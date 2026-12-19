@@ -6,6 +6,10 @@ Real-Time E-commerce ETL Data Pipeline
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14-blue.svg)
 ![dbt](https://img.shields.io/badge/dbt-Core-orange.svg)
 
+## Interactive transform sandbox
+
+Try the bounded Python normalization, validation, deduplication and anomaly detection workspace locally. [Setup and safety limits](docs/TRANSFORM_DEMO.md). This sandbox does not persist records or run Kafka/PostgreSQL.
+
 ## Architecture
 ```
 [External Sources] -> (Extract) -> [Staging Data] -> (Transform) -> [Clean Data] -> (Load) -> [PostgreSQL DWH] -> (dbt) -> [Data Marts]
