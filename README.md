@@ -8,6 +8,8 @@ Real-Time E-commerce ETL Data Pipeline
 
 ## Interactive transform sandbox
 
+[Open the live workspace](https://pulse-etl-workspace.onrender.com/) · [API docs](https://pulse-etl-workspace.onrender.com/docs).
+
 Try the bounded Python normalization, validation, deduplication and anomaly detection workspace locally. [Setup and safety limits](docs/TRANSFORM_DEMO.md). This sandbox does not persist records or run Kafka/PostgreSQL.
 
 ## Architecture
