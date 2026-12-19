@@ -166,3 +166,30 @@ class TestAnomalyDetector:
         # Slightly higher — should be fine
         result = detector.check_amount(105.0)
         assert result is None
+
+
+def test_normalization_and_validation_agree():
+    row = Normalizer().normalize({"event_id":"a", "eventType":"click", "ts":"2024-01-01", "userId":"u"})
+    assert row["timestamp"] == "2024-01-01T00:00:00+00:00"
+    assert SchemaValidator().validate(row).is_valid
+
+
+@pytest.mark.parametrize("amount", ["NaN", "Infinity", float("-inf")])
+def test_nonfinite_amount_rejected(amount):
+    row = {"event_id":"a", "event_type":"CLICK", "timestamp":"2024-01-01", "user_id":"u", "amount":amount}
+    assert SchemaValidator().validate(row).outcome == ValidationOutcome.REJECTED
+    assert Normalizer().normalize(row)["amount"] is None
+
+
+def test_bad_timestamp():
+    row = {"event_id":"a", "event_type":"CLICK", "timestamp":"not-a-date", "user_id":"u"}
+    assert SchemaValidator().validate(row).outcome == ValidationOutcome.REJECTED
+    assert Normalizer().normalize(row)["timestamp"] is None
+
+
+def test_fingerprint_unambiguous():
+    d = Deduplicator()
+    a = {"event_id":"a|b", "user_id":"c"}
+    b = {"event_id":"a", "user_id":"b|c"}
+    assert d.deduplicate(a) is not None
+    assert d.deduplicate(b) is not None

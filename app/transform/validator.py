@@ -7,6 +7,8 @@ Data quality checks at every stage:
   - Automated anomaly alerting — zero silent data corruption
 """
 import logging
+import math
+from datetime import datetime, timezone
 import statistics
 from dataclasses import dataclass, field
 from enum import Enum
@@ -47,8 +49,8 @@ REQUIRED_FIELDS = {
 }
 
 VALID_EVENT_TYPES = {
-    "click", "pageview", "purchase", "login", "logout",
-    "signup", "error", "api_call", "search", "download",
+    "CLICK", "PAGEVIEW", "PURCHASE", "LOGIN", "LOGOUT",
+    "SIGNUP", "ERROR", "API_CALL", "SEARCH", "DOWNLOAD",
 }
 
 VALID_CURRENCIES = {"USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "SGD"}
@@ -73,22 +75,35 @@ class SchemaValidator:
         required = REQUIRED_FIELDS.get(record_type, REQUIRED_FIELDS["event"])
 
         for field_name in required:
-            if field_name not in record or record[field_name] is None:
+            if field_name not in record or record[field_name] is None or (
+                isinstance(record[field_name], str) and not record[field_name].strip()
+            ):
                 errors.append(f"Missing required field: '{field_name}'")
 
         # Type checks
         if "amount" in record and record["amount"] is not None:
             try:
-                float(record["amount"])
+                if isinstance(record["amount"], bool) or not math.isfinite(float(record["amount"])):
+                    raise ValueError("non-finite or boolean amount")
             except (TypeError, ValueError):
                 errors.append(f"Field 'amount' must be numeric, got: {type(record['amount']).__name__}")
 
         if "timestamp" in record and record["timestamp"] is not None:
-            if not isinstance(record["timestamp"], (int, float, str)):
-                errors.append("Field 'timestamp' must be int/float (epoch) or ISO string")
+            try:
+                ts = record["timestamp"]
+                if isinstance(ts, bool):
+                    raise ValueError("boolean timestamp")
+                if isinstance(ts, (int, float)):
+                    datetime.fromtimestamp(ts / 1000 if abs(ts) >= 1e12 else ts, tz=timezone.utc)
+                elif isinstance(ts, str):
+                    datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                else:
+                    raise ValueError("unsupported timestamp")
+            except (ValueError, TypeError, OSError, OverflowError):
+                errors.append("Field 'timestamp' must be a valid epoch or ISO timestamp")
 
         # Enum membership
-        if "event_type" in record and record.get("event_type") not in VALID_EVENT_TYPES:
+        if "event_type" in record and str(record.get("event_type")).upper() not in VALID_EVENT_TYPES:
             warnings.append(f"Unrecognised event_type: '{record.get('event_type')}'")
 
         if "currency" in record and record.get("currency") not in VALID_CURRENCIES:
