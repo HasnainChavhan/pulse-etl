@@ -30,3 +30,25 @@ def test_ui_health():
     assert client.get("/health").json() == {"status": "healthy", "persistence": False}
     assert client.get("/").status_code == 200
     assert client.get("/assets/app.js").status_code == 200
+
+
+def test_transactions_at_the_same_time_keep_distinct_ids():
+    first = {"record_type": "transaction", "transaction_id": "txn-1",
+             "user_id": "user-1", "amount": 10, "currency": "INR", "ts": EVENT["ts"]}
+    second = dict(first, transaction_id="txn-2")
+    retry = dict(first, ts="2026-01-01T17:30:00+05:30")
+    response = client.post("/api/transform", json={"records": [first, second, retry]})
+    assert response.status_code == 200
+    data = response.json()
+    assert (data["accepted"], data["duplicates"], data["rejected"]) == (2, 1, 0)
+
+
+def test_pageviews_at_the_same_time_keep_distinct_paths_and_sessions():
+    first = {"record_type": "pageview", "sessionId": "s1", "path": "/cart", "ts": EVENT["ts"]}
+    next_page = dict(first, path="/checkout")
+    other_session = dict(first, sessionId="s2")
+    records = [first, next_page, other_session, first]
+    response = client.post("/api/transform", json={"records": records})
+    assert response.status_code == 200
+    data = response.json()
+    assert (data["accepted"], data["duplicates"], data["rejected"]) == (3, 1, 0)

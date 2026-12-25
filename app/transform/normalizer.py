@@ -142,6 +142,14 @@ class Deduplicator:
             record.get("event_type", ""),
             record.get("timestamp", ""),
         )
+        # The transaction and pageview schemas do not require an event ID.
+        # Keep the existing event fields and distinguish records at the same instant.
+        record_type = record.get("record_type")
+        if record_type == "transaction":
+            key_fields += (record_type, record.get("transaction_id"))
+        elif record_type == "pageview":
+            key_fields += (record_type, record.get("session_id"), record.get("path"))
+
         content = json.dumps(key_fields, separators=(",", ":"), ensure_ascii=False, default=str)
         return hashlib.sha256(content.encode()).hexdigest()[:20]
 
