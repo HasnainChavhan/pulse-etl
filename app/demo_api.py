@@ -50,6 +50,15 @@ class BodyLimit:
 app.add_middleware(BodyLimit)
 
 
+# Keep the event response stable and expose only the identity fields
+# needed to distinguish accepted transactions and page views.
+OUTPUT_FIELDS = ("event_id", "event_type", "timestamp", "user_id", "amount", "currency")
+IDENTITY_FIELDS = {
+    "transaction": ("record_type", "transaction_id"),
+    "pageview": ("record_type", "session_id", "path"),
+}
+
+
 class Batch(BaseModel):
     records: list[dict] = Field(min_length=1, max_length=200)
 
@@ -99,8 +108,8 @@ def process(batch: Batch):
         flagged += int(result.outcome == ValidationOutcome.FLAGGED)
         if row.get("amount") is not None and anomaly.check_amount(row["amount"]):
             anomalies += 1
-        accepted.append({key: row.get(key) for key in
-                         ("event_id", "event_type", "timestamp", "user_id", "amount", "currency")})
+        fields = OUTPUT_FIELDS + IDENTITY_FIELDS.get(row.get("record_type"), ())
+        accepted.append({key: row.get(key) for key in fields})
     return {"run_id": str(uuid4())[:8], "received": len(batch.records), "accepted": len(accepted),
             "rejected": len(rejects), "duplicates": duplicates, "flagged": flagged,
             "anomalies": anomalies, "duration_ms": round((monotonic() - start) * 1000, 2),

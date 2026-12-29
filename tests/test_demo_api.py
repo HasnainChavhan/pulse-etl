@@ -41,6 +41,8 @@ def test_transactions_at_the_same_time_keep_distinct_ids():
     assert response.status_code == 200
     data = response.json()
     assert (data["accepted"], data["duplicates"], data["rejected"]) == (2, 1, 0)
+    assert [r["transaction_id"] for r in data["rows"]] == ["txn-1", "txn-2"]
+    assert all(r["record_type"] == "transaction" for r in data["rows"])
 
 
 def test_pageviews_at_the_same_time_keep_distinct_paths_and_sessions():
@@ -52,3 +54,24 @@ def test_pageviews_at_the_same_time_keep_distinct_paths_and_sessions():
     assert response.status_code == 200
     data = response.json()
     assert (data["accepted"], data["duplicates"], data["rejected"]) == (3, 1, 0)
+    assert [(r["session_id"], r["path"]) for r in data["rows"]] == [
+        ("s1", "/cart"), ("s1", "/checkout"), ("s2", "/cart")
+    ]
+    assert all(r["record_type"] == "pageview" for r in data["rows"])
+
+
+def test_mixed_batch_exposes_only_the_identifiers_for_each_schema():
+    tx = {"record_type": "transaction", "transaction_id": "t1", "amt": 0,
+          "userId": "u1", "curr": "inr", "ts": EVENT["ts"], "path": "irrelevant"}
+    page = {"record_type": "pageview", "sid": "s1", "path": "/pay",
+            "ts": EVENT["ts"], "transaction_id": "irrelevant"}
+    event = dict(EVENT, transaction_id="irrelevant", session_id="irrelevant", extra="ignored")
+    response = client.post("/api/transform", json={"records": [event, tx, page]})
+    assert response.status_code == 200
+    original, purchase, view = response.json()["rows"]
+    base = {"event_id", "event_type", "timestamp", "user_id", "amount", "currency"}
+    assert set(original) == base
+    assert set(purchase) == base | {"record_type", "transaction_id"}
+    assert purchase["amount"] == 0 and purchase["currency"] == "INR"
+    assert set(view) == base | {"record_type", "session_id", "path"}
+    assert view["session_id"] == "s1"
