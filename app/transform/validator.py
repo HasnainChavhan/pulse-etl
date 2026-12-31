@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional
 
+from app.transform.timestamps import parse_iso_timestamp
+
 logger = logging.getLogger(__name__)
 
 
@@ -96,7 +98,7 @@ class SchemaValidator:
                 if isinstance(ts, (int, float)):
                     datetime.fromtimestamp(ts / 1000 if abs(ts) >= 1e12 else ts, tz=timezone.utc)
                 elif isinstance(ts, str):
-                    datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                    parse_iso_timestamp(ts)
                 else:
                     raise ValueError("unsupported timestamp")
             except (ValueError, TypeError, OSError, OverflowError):

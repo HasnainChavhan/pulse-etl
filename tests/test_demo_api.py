@@ -18,6 +18,19 @@ def test_transform_and_batch_isolation():
     assert data["persisted"] == 0
 
 
+def test_invalid_offset_cannot_displace_a_valid_event():
+    # A lenient parser carries +05:60 into +06:00, matching EVENT at noon UTC.
+    bad = dict(EVENT, ts="2026-01-01T18:00:00+05:60", amt="99")
+    retry = dict(EVENT, ts="2026-01-01T17:59:00+05:59")
+    response = client.post("/api/transform", json={"records": [bad, EVENT, retry]})
+    assert response.status_code == 200
+    data = response.json()
+    assert (data["received"], data["accepted"], data["duplicates"], data["rejected"]) == (3, 1, 1, 1)
+    assert data["rejections"] == [{"row": 1, "reason": "Invalid timestamp"}]
+    assert data["rows"][0]["amount"] == 42.5
+    assert data["rows"][0]["timestamp"] == "2026-01-01T12:00:00+00:00"
+
+
 def test_limits():
     assert client.post("/api/transform", json={"records": []}).status_code == 422
     assert client.post("/api/transform", json={"records": [EVENT]*201}).status_code == 422
