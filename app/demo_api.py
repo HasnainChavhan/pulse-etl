@@ -98,6 +98,9 @@ def process(batch: Batch):
         if any(raw.get(key) is not None for key in ("amount", "amt", "price")) and row.get("amount") is None:
             rejects.append({"row": index, "reason": "Invalid amount"})
             continue
+        if any(raw.get(key) is not None for key in ("timestamp", "ts", "time")) and row.get("timestamp") is None:
+            rejects.append({"row": index, "reason": "Invalid timestamp"})
+            continue
         result = validator.validate(row)
         if result.outcome == ValidationOutcome.REJECTED:
             rejects.append({"row": index, "reason": "; ".join(result.errors)})

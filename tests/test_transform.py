@@ -181,8 +181,15 @@ def test_nonfinite_amount_rejected(amount):
     assert Normalizer().normalize(row)["amount"] is None
 
 
-def test_bad_timestamp():
-    row = {"event_id":"a", "event_type":"CLICK", "timestamp":"not-a-date", "user_id":"u"}
+@pytest.mark.parametrize("timestamp", [
+    "not-a-date",
+    "2026-01-01T18:00:00+05:60",
+    "2026-01-01T18:00:00-0061",
+    "2026-01-01T18:00:00+05:59:60",
+    "2026-01-01T18:00:00-010060.25",
+])
+def test_bad_timestamp(timestamp):
+    row = {"event_id": "a", "event_type": "CLICK", "timestamp": timestamp, "user_id": "u"}
     assert SchemaValidator().validate(row).outcome == ValidationOutcome.REJECTED
     assert Normalizer().normalize(row)["timestamp"] is None
 

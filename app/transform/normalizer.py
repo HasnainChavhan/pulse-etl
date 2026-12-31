@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from app.core.config import settings
+from app.transform.timestamps import parse_iso_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +98,7 @@ class Normalizer:
                     ts = ts / 1000  # Milliseconds
                 return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
             elif isinstance(ts, str):
-                # Try ISO parse
-                ts = ts.replace("Z", "+00:00")
-                parsed = datetime.fromisoformat(ts)
+                parsed = parse_iso_timestamp(ts)
                 if parsed.tzinfo is None:
                     parsed = parsed.replace(tzinfo=timezone.utc)
                 return parsed.astimezone(timezone.utc).isoformat()
